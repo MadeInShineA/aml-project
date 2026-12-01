@@ -91,12 +91,65 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Load one subject into 4 Polars DataFrames, one per sampling rate, each with a `time_s` column.
+    ### Labels
+
+    Per section II.3 of `data/WESAD/wesad_readme.pdf`, `label` is the study protocol condition, sampled at 700 Hz and aligned with the chest device:
+
+    | ID | Condition |
+    |---:|---|
+    | 0 | not defined / transient |
+    | 1 | baseline |
+    | 2 | stress |
+    | 3 | amusement |
+    | 4 | meditation |
+    | 5, 6, 7 | should be ignored |
+
+    We keep only **1 (baseline), 2 (stress) and 3 (amusement)**. The protocol itself is described in Section 3.3 of [Schmidt et al. 2018](https://doi.org/10.1145/3242969.3242985).
+
+    The wrist signals are already synchronised with the chest in `SX.pkl` and all start at `t = 0`, so each wrist sample gets the chest label at the same time.
+
+    ### Units
+
+    | Signal | Unit in `SX.pkl` | Conversion |
+    |---|---|---|
+    | Chest ACC | g | none |
+    | Chest ECG, EMG | mV | none |
+    | Chest EDA | μS | none |
+    | Chest temperature | °C | none |
+    | Chest respiration | % | none |
+    | Wrist ACC | 1/64 g | divide by 64 → g |
+    | Wrist BVP | arbitrary (PPG) | none |
+    | Wrist EDA | μS | none |
+    | Wrist temperature | °C | none |
+
+    Readme section II.1 gives the raw-to-SI formulas for the chest signals. In `SX.pkl` they're already applied, so we don't apply them again.
+
+    Wrist ACC is still in raw counts from −128 to 127. Per readme section II.2, one count is 1/64 g, so dividing by 64 gives g.
+    """)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Load one subject into 4 Polars DataFrames, one per sampling rate. Each has a `time_s` and a `label` column and keeps only labels 1, 2 and 3.
     """)
 
 
 @app.cell
 def _(Path, np, pickle, pl):
+    CHEST_RATE: float = 700.0
+    KEPT_LABELS: tuple[int, ...] = (1, 2, 3)  # baseline, stress, amusement
+    WRIST_ACC_UNITS_PER_G: float = 64.0
+
+    def _labels_at_rate(
+        labels: np.ndarray, n_rows: int, sampling_rate: float
+    ) -> np.ndarray:
+        """Pick the 700 Hz chest label at each sample time of a slower signal."""
+        idx = (np.arange(n_rows) * (CHEST_RATE / sampling_rate)).astype(
+            np.int64
+        )
+        return labels[np.minimum(idx, len(labels) - 1)]
+
     def _as_1d(values: np.ndarray) -> np.ndarray:
         """Convert a one-channel signal to shape (n,)."""
         values = np.asarray(values)
@@ -134,8 +187,29 @@ def _(Path, np, pickle, pl):
             }
         )
 
-        return df.with_columns(pl.lit(subject_id).alias("subject_id")).select(
-            ["subject_id", "time_s", *signals.keys()]
+        return (
+            df.with_columns(
+                pl.lit(subject_id).alias("subject_id"),
+                pl.col("label").cast(pl.Int8),
+            )
+            .filter(pl.col("label").is_in(KEPT_LABELS))
+            .select(["subject_id", "time_s", *signals.keys()])
+        )
+
+    def _wrist_frame(
+        signals: dict[str, np.ndarray],
+        labels: np.ndarray,
+        sampling_rate: float,
+        subject_id: str,
+    ) -> pl.DataFrame:
+        n_rows = len(next(iter(signals.values())))
+        return _make_frame(
+            {
+                "label": _labels_at_rate(labels, n_rows, sampling_rate),
+                **signals,
+            },
+            sampling_rate=sampling_rate,
+            subject_id=subject_id,
         )
 
     def load_subject(
@@ -146,13 +220,14 @@ def _(Path, np, pickle, pl):
 
         chest = data["signal"]["chest"]
         wrist = data["signal"]["wrist"]
+        labels = _as_1d(data["label"])
 
         chest_acc = np.asarray(chest["ACC"])
-        wrist_acc = np.asarray(wrist["ACC"])
+        wrist_acc = np.asarray(wrist["ACC"]) / WRIST_ACC_UNITS_PER_G
 
         chest_df = _make_frame(
             {
-                "label": _as_1d(data["label"]),
+                "label": labels,
                 "chest_acc_x": chest_acc[:, 0],
                 "chest_acc_y": chest_acc[:, 1],
                 "chest_acc_z": chest_acc[:, 2],
@@ -166,29 +241,32 @@ def _(Path, np, pickle, pl):
             subject_id=subject_id,
         )
 
-        wrist_acc_df = _make_frame(
+        wrist_acc_df = _wrist_frame(
             {
                 "wrist_acc_x": wrist_acc[:, 0],
                 "wrist_acc_y": wrist_acc[:, 1],
                 "wrist_acc_z": wrist_acc[:, 2],
             },
+            labels,
             sampling_rate=32.0,
             subject_id=subject_id,
         )
 
-        wrist_bvp_df = _make_frame(
+        wrist_bvp_df = _wrist_frame(
             {
                 "wrist_bvp": _as_1d(wrist["BVP"]),
             },
+            labels,
             sampling_rate=64.0,
             subject_id=subject_id,
         )
 
-        wrist_eda_temp_df = _make_frame(
+        wrist_eda_temp_df = _wrist_frame(
             {
                 "wrist_eda": _as_1d(wrist["EDA"]),
                 "wrist_temp": _as_1d(wrist["TEMP"]),
             },
+            labels,
             sampling_rate=4.0,
             subject_id=subject_id,
         )
@@ -295,7 +373,12 @@ def _(Path, dataset_path):
 
     processed_dir.mkdir(parents=True, exist_ok=True)
 
-    dataset_names: tuple[str, ...] = ("chest", "wrist_acc", "wrist_bvp", "wrist_eda_temp")
+    dataset_names: tuple[str, ...] = (
+        "chest",
+        "wrist_acc",
+        "wrist_bvp",
+        "wrist_eda_temp",
+    )
 
     processed_exists: bool = all(
         (processed_dir / f"{name}.parquet").exists() for name in dataset_names
@@ -319,8 +402,8 @@ def _(
             for name in dataset_names
         }
     else:
-        chest_df, wrist_acc_df, wrist_bvp_df, wrist_eda_temp_df = load_datasets(
-            dataset_path
+        chest_df, wrist_acc_df, wrist_bvp_df, wrist_eda_temp_df = (
+            load_datasets(dataset_path)
         )
 
         datasets = {
@@ -338,7 +421,12 @@ def _(
 def _(datasets, mo):
     mo.ui.tabs(
         {
-            name: mo.vstack([mo.md(f"Shape: **{df.shape[0]:,} × {df.shape[1]}**"), df.head()])
+            name: mo.vstack(
+                [
+                    mo.md(f"Shape: **{df.shape[0]:,} × {df.shape[1]}**"),
+                    df.head(),
+                ]
+            )
             for name, df in datasets.items()
         }
     )

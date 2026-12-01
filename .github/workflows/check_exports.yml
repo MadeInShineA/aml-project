@@ -1,0 +1,27 @@
+name: Check notebook exports
+
+on:
+  pull_request:
+
+# Cancel an ongoing run when new commits are pushed to the same PR
+concurrency:
+  group: check-exports-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-exports:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
+      - name: Check every notebook has an up-to-date HTML export
+        # Fails if a notebook has no export in site/notebooks/ or changed since it was exported
+        run: python scripts/check_notebook_exports.py

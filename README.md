@@ -22,6 +22,8 @@ The notebooks are published as a [Quarto](https://quarto.org) website on GitHub 
 
 The notebooks are exported to HTML locally and committed, because CI doesn't have the dataset.
 
+Every PR runs a check that each notebook in `notebooks/` has an HTML export in `site/notebooks/`, made from its current code. It fails if an export is missing or if the notebook changed after it was exported, and prints the export command to run. Run it locally with `python scripts/check_notebook_exports.py`.
+
 ## Opening a pull request
 
 Create a branch from `main`, make your changes, then follow the case that matches your PR.
@@ -33,6 +35,8 @@ Create a branch from `main`, make your changes, then follow the case that matche
 2. For a new notebook, add it to the `Notebooks` menu in `_quarto.yml`.
 3. Commit the notebook **and** its HTML export (plus `_quarto.yml` for a new notebook), push and open the PR.
 4. Check the notebook in the preview link the bot comments on the PR.
+
+Any change to a notebook, even formatting, needs a new export, otherwise the export check fails.
 
 ### If it touches the website
 

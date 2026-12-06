@@ -384,9 +384,9 @@ def _(download_wasf_dataset):
 
 @app.cell
 def _(Path, dataset_path):
-    processed_dir: Path = Path(dataset_path).parent / "processed"
+    loaded_dir: Path = Path(dataset_path).parent / "loaded"
 
-    processed_dir.mkdir(parents=True, exist_ok=True)
+    loaded_dir.mkdir(parents=True, exist_ok=True)
 
     dataset_names: tuple[str, ...] = (
         "chest",
@@ -395,10 +395,10 @@ def _(Path, dataset_path):
         "wrist_eda_temp",
     )
 
-    processed_exists: bool = all(
-        (processed_dir / f"{name}.parquet").exists() for name in dataset_names
+    loaded_exists: bool = all(
+        (loaded_dir / f"{name}.parquet").exists() for name in dataset_names
     )
-    return dataset_names, processed_dir, processed_exists
+    return dataset_names, loaded_dir, loaded_exists
 
 
 @app.cell
@@ -406,14 +406,14 @@ def _(
     dataset_names: tuple[str, ...],
     dataset_path,
     load_datasets,
+    loaded_dir: "Path",
+    loaded_exists: bool,
     pl,
-    processed_dir: "Path",
-    processed_exists: bool,
     save_datasets,
 ):
-    if processed_exists:
+    if loaded_exists:
         datasets = {
-            name: pl.read_parquet(processed_dir / f"{name}.parquet")
+            name: pl.read_parquet(loaded_dir / f"{name}.parquet")
             for name in dataset_names
         }
     else:
@@ -428,7 +428,7 @@ def _(
             "wrist_eda_temp": wrist_eda_temp_df,
         }
 
-        save_datasets(datasets, processed_dir)
+        save_datasets(datasets, loaded_dir)
     return (datasets,)
 
 

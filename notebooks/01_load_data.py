@@ -119,7 +119,7 @@ def _(mo):
     | 4 | meditation |
     | 5, 6, 7 | should be ignored |
 
-    We keep only **1 (baseline), 2 (stress) and 3 (amusement)**. The protocol itself is described in Section 3.3 of [Schmidt et al. 2018](https://doi.org/10.1145/3242969.3242985).
+    We keep only **1 (baseline), 2 (stress), 3 (amusement) and 4 (meditation)**. The protocol itself is described in Section 3.3 of [Schmidt et al. 2018](https://doi.org/10.1145/3242969.3242985).
 
     The wrist signals are already synchronised with the chest in `SX.pkl` and all start at `t = 0`, so each wrist sample gets the chest label at the same time.
 
@@ -153,7 +153,7 @@ def _(mo):
 @app.cell
 def _(Path, np, pickle, pl):
     CHEST_RATE: float = 700.0
-    KEPT_LABELS: tuple[int, ...] = (1, 2, 3)  # baseline, stress, amusement
+    KEPT_LABELS: tuple[int, ...] = (1, 2, 3, 4)
     WRIST_ACC_UNITS_PER_G: float = 64.0
 
     def _labels_at_rate(
@@ -460,14 +460,27 @@ def _(mo):
 
 @app.cell
 def _(np, pl):
-    LABEL_NAMES: dict[int, str] = {1: "baseline", 2: "stress", 3: "amusement"}
-    LABEL_COLORS: dict[int, str] = {1: "#4c9be8", 2: "#e8604c", 3: "#f2c14e"}
+    LABEL_NAMES: dict[int, str] = {
+        1: "baseline",
+        2: "stress",
+        3: "amusement",
+        4: "meditation",
+    }
+    LABEL_COLORS: dict[int, str] = {
+        1: "#4c9be8",
+        2: "#e8604c",
+        3: "#f2c14e",
+        4: "#5bb974",
+    }
     SERIES_COLORS: dict[str, str] = {"chest": "#1f1f1f", "wrist": "#7b3fbf"}
 
     # row title -> (unit, [(dataset name, column, device)])
     PLOT_ROWS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
         **{
-            f"Chest ACC {axis}": ("g", [("chest", f"chest_acc_{axis}", "chest")])
+            f"Chest ACC {axis}": (
+                "g",
+                [("chest", f"chest_acc_{axis}", "chest")],
+            )
             for axis in "xyz"
         },
         **{
@@ -570,7 +583,9 @@ def _(
     plotly_js_version,
 ):
     N_BINS: int = 1000
-    PLOTLY_JS_URL: str = f"https://cdn.plot.ly/plotly-{plotly_js_version()}.min.js"
+    PLOTLY_JS_URL: str = (
+        f"https://cdn.plot.ly/plotly-{plotly_js_version()}.min.js"
+    )
 
     def label_runs(
         labels: np.ndarray, t0: float, width: float
@@ -585,7 +600,11 @@ def _(
             ):
                 if not np.isnan(labels[start]):
                     runs.append(
-                        (t0 + start * width, t0 + i * width, int(labels[start]))
+                        (
+                            t0 + start * width,
+                            t0 + i * width,
+                            int(labels[start]),
+                        )
                     )
                 start = i
         return runs
@@ -632,7 +651,9 @@ def _(
             )
         fig.update_layout(
             title=dict(text=title, x=0, xanchor="left", font_size=13),
-            xaxis=dict(range=[t0, t1], title_text="time (s)", title_standoff=4),
+            xaxis=dict(
+                range=[t0, t1], title_text="time (s)", title_standoff=4
+            ),
             yaxis_title_text=unit,
             margin=dict(l=60, r=20, t=30, b=35),
             template="plotly_white",
@@ -650,7 +671,9 @@ def _(
         plot zooms all the others to the same time range.
         """
         titles = list(figures)
-        figs_json = "[" + ",".join(pio.to_json(f) for f in figures.values()) + "]"
+        figs_json = (
+            "[" + ",".join(pio.to_json(f) for f in figures.values()) + "]"
+        )
         checkboxes = "".join(
             f'<label><input type="checkbox" data-i="{i}" checked> {t}</label>'
             for i, t in enumerate(titles)

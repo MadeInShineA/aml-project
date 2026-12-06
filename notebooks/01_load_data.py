@@ -237,6 +237,18 @@ def _(Path, np, pickle, pl):
         wrist = data["signal"]["wrist"]
         labels = _as_1d(data["label"])
 
+        durations = {
+            "chest": len(data["signal"]["chest"]["ECG"]) / 700,
+            "wrist_acc": len(data["signal"]["wrist"]["ACC"]) / 32,
+            "wrist_bvp": len(data["signal"]["wrist"]["BVP"]) / 64,
+            "wrist_eda": len(data["signal"]["wrist"]["EDA"]) / 4,
+        }
+
+        if len(set(durations.values())) != 1:
+            raise ValueError(
+                f"{subject_id}: signal durations differ: {durations}"
+            )
+
         chest_acc = np.asarray(chest["ACC"])
         wrist_acc = np.asarray(wrist["ACC"]) / WRIST_ACC_UNITS_PER_G
 

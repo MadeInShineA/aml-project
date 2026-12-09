@@ -15,7 +15,7 @@ def _():
     import plotly.graph_objects as go
     from scipy import signal
 
-    return Path, go, mo, np, pl, signal
+    return Path, go, mo, pl
 
 
 @app.cell(hide_code=True)
@@ -55,14 +55,7 @@ def _(Path):
         4: "#5bb974",
     }
     SERIES_COLORS: dict[str, str] = {"chest": "#1f1f1f", "wrist": "#7b3fbf"}
-    return (
-        CHEST_HZ,
-        LABEL_COLORS,
-        LABEL_NAMES,
-        WRIST_ACC_HZ,
-        data_path,
-        datasets_empty_dict,
-    )
+    return CHEST_HZ, LABEL_COLORS, LABEL_NAMES, data_path, datasets_empty_dict
 
 
 @app.cell(hide_code=True)
@@ -193,7 +186,7 @@ def _(assign_segments, datasets_dict, find_segments):
     wrist_acc = assign_segments(datasets_dict["wrist_acc"], segments)
     wrist_bvp = assign_segments(datasets_dict["wrist_bvp"], segments)
     wrist_eda_temp = assign_segments(datasets_dict["wrist_eda_temp"], segments)
-    return chest, segments, wrist_acc
+    return (segments,)
 
 
 @app.cell
@@ -247,164 +240,6 @@ def _(LABEL_COLORS: dict[int, str], LABEL_NAMES: dict[int, str], go, pl):
 @app.cell
 def _(SUBJECTS: list[str], plot_segments, segments):
     plot_segments(segments, SUBJECTS)
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ## Check that the devices are aligned
-    """)
-
-
-@app.cell
-def _(WRIST_ACC_HZ: int, go, np, pl, signal):
-    def acc_grid(chest: pl.DataFrame, wrist_acc: pl.DataFrame) -> pl.DataFrame:
-        """ACC magnitude and 1 s activity of both devices on a common 32 Hz grid.
-
-        The magnitude √(x²+y²+z²) ignores sensor orientation. Activity (std of the
-        magnitude over 1 s) captures movement bursts and is used for alignment.
-
-        Returns:
-            One row per subject and grid step `k` (time = k / 32 s) with
-            `chest/wrist_acc_mag` and `chest/wrist_activity`.
-        """
-
-        def magnitude(prefix: str) -> pl.Expr:
-            return (
-                pl.col(f"{prefix}_acc_x") ** 2
-                + pl.col(f"{prefix}_acc_y") ** 2
-                + pl.col(f"{prefix}_acc_z") ** 2
-            ).sqrt()
-
-        grid = (
-            (pl.col("time_s") * WRIST_ACC_HZ).floor().cast(pl.Int64).alias("k")
-        )
-        return (
-            chest.select(
-                "subject_id",
-                "segment_id",
-                "label",
-                grid,
-                magnitude("chest").alias("chest_acc_mag"),
-            )
-            .group_by("subject_id", "segment_id", "label", "k")
-            .agg(pl.col("chest_acc_mag").mean())
-            .join(
-                wrist_acc.select(
-                    "subject_id",
-                    grid,
-                    magnitude("wrist").alias("wrist_acc_mag"),
-                )
-                .group_by("subject_id", "k")
-                .agg(pl.col("wrist_acc_mag").mean()),
-                on=["subject_id", "k"],
-            )
-            .sort("subject_id", "k")
-            .with_columns(
-                (pl.col("k") / WRIST_ACC_HZ).alias("time_s"),
-                *(
-                    pl.col(f"{d}_acc_mag")
-                    .rolling_std(WRIST_ACC_HZ, center=True)
-                    .over("subject_id", "segment_id")
-                    .alias(f"{d}_activity")
-                    for d in ("chest", "wrist")
-                ),
-            )
-        )
-
-    def cross_correlation(
-        sub: pl.DataFrame, max_lag_s: float = 10.0
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Correlation between wrist and chest activity for shifts of ±max_lag_s.
-
-        Aligned clocks peak at lag 0; a positive lag means the wrist is late.
-        Gaps between segments are filled with 0 so they don't count.
-
-        Args:
-            sub: rows of `acc_grid` for one subject.
-
-        Returns:
-            (lags in seconds, correlation at each lag).
-        """
-        sub = sub.drop_nulls(["chest_activity", "wrist_activity"])
-        k = sub["k"].to_numpy() - sub["k"].min()
-        series = {}
-        for d in ("chest", "wrist"):
-            v = sub[f"{d}_activity"].to_numpy()
-            x = np.zeros(k.max() + 1)
-            x[k] = (v - v.mean()) / v.std()
-            series[d] = x
-        corr = signal.correlate(
-            series["wrist"], series["chest"], mode="full", method="fft"
-        ) / len(sub)
-        lags = (
-            signal.correlation_lags(
-                len(series["wrist"]), len(series["chest"]), mode="full"
-            )
-            / WRIST_ACC_HZ
-        )
-        keep = np.abs(lags) <= max_lag_s
-        return lags[keep], corr[keep]
-
-    def plot_cross_correlation(
-        xcorr: dict[str, tuple[np.ndarray, np.ndarray]],
-    ) -> go.Figure:
-        """One correlation-vs-lag curve per subject; each should peak at 0 s."""
-        fig = go.Figure()
-        for subject_id, (lags, corr) in xcorr.items():
-            fig.add_scatter(x=lags, y=corr, mode="lines", name=subject_id)
-        fig.add_vline(x=0, line_dash="dot")
-        fig.update_layout(
-            title="Wrist vs chest movement: correlation vs lag",
-            xaxis_title="lag (s), + = wrist late",
-            yaxis_title="correlation",
-            template="plotly_white",
-            height=400,
-        )
-        return fig
-
-    return acc_grid, cross_correlation, plot_cross_correlation
-
-
-@app.cell
-def _(
-    SUBJECTS: list[str],
-    acc_grid,
-    chest,
-    cross_correlation,
-    np,
-    pl,
-    wrist_acc,
-):
-    acc = acc_grid(chest, wrist_acc)
-    xcorr = {
-        _s: cross_correlation(acc.filter(pl.col("subject_id") == _s))
-        for _s in SUBJECTS
-    }
-    alignment = pl.DataFrame(
-        [
-            {
-                "subject_id": _s,
-                "best_lag_s": float(_l[np.argmax(_c)]),
-                "peak_r": float(_c.max()),
-            }
-            for _s, (_l, _c) in xcorr.items()
-        ]
-    )
-    alignment
-    return (xcorr,)
-
-
-@app.cell
-def _(plot_cross_correlation, xcorr):
-    plot_cross_correlation(xcorr)
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    All the subjects except S3 appear to have their motions quite aligned, this should be looked further
-    """)
 
 
 if __name__ == "__main__":

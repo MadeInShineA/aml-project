@@ -560,7 +560,7 @@ def _(
         )
         for device, color in SERIES_COLORS.items():
             for row, kind in ((1, "clean"), (2, "phasic")):
-                fig.add_scattergl(
+                fig.add_scatter(
                     x=d["time_s"],
                     y=d[f"{device}_eda_{kind}"],
                     name=device,
@@ -578,7 +578,7 @@ def _(
                 right_on="time_s",
                 strategy="nearest",
             )
-            fig.add_scattergl(
+            fig.add_scatter(
                 x=peaks["peak_time_s"],
                 y=peaks[f"{device}_eda_phasic"],
                 mode="markers",

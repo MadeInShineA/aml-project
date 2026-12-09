@@ -18,6 +18,8 @@ website:
               menu:
                   - href: site/notebooks/01_load_data.html
                     text: Load data
+                  - href: site/notebooks/02_preprocessing.html
+                    text: Preprocessing
         tools:
             - icon: github
               href: https://github.com/MadeInShineA/aml-project

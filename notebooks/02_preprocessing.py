@@ -179,6 +179,20 @@ def _(CHEST_HZ: int, LABEL_COLORS: dict[int, str], go, pl):
     return assign_segments, find_segments
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Clean chest respiration
+    """)
+
+
+@app.cell
+def _(datasets_dict):
+    respiration_input = datasets_dict["chest"]["chest_resp"]
+    respiration_output = respiration_input
+    return respiration_input, respiration_output
+
+
 @app.cell
 def _(assign_segments, datasets_dict, find_segments):
     segments = find_segments(datasets_dict["chest"])

@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.26.0"
+__generated_with = "0.25.2"
 app = marimo.App(width="medium")
 
 
@@ -23,6 +23,7 @@ def _(mo):
     mo.md(r"""
     ## Define the different constants
     """)
+    return
 
 
 @app.cell
@@ -55,7 +56,14 @@ def _(Path):
         4: "#5bb974",
     }
     SERIES_COLORS: dict[str, str] = {"chest": "#1f1f1f", "wrist": "#7b3fbf"}
-    return CHEST_HZ, LABEL_COLORS, LABEL_NAMES, data_path, datasets_empty_dict
+    return (
+        CHEST_HZ,
+        LABEL_COLORS,
+        LABEL_NAMES,
+        data_path,
+        datasets_empty_dict,
+        processed_path,
+    )
 
 
 @app.cell(hide_code=True)
@@ -63,6 +71,7 @@ def _(mo):
     mo.md(r"""
     ## Load the different parquet files
     """)
+    return
 
 
 @app.cell
@@ -104,6 +113,7 @@ def _(mo):
     mo.md(r"""
     ## Split the data into continuous segments
     """)
+    return
 
 
 @app.cell
@@ -179,6 +189,14 @@ def _(CHEST_HZ: int, LABEL_COLORS: dict[int, str], go, pl):
     return assign_segments, find_segments
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Assign segments to signals
+    """)
+    return
+
+
 @app.cell
 def _(assign_segments, datasets_dict, find_segments):
     segments = find_segments(datasets_dict["chest"])
@@ -186,7 +204,140 @@ def _(assign_segments, datasets_dict, find_segments):
     wrist_acc = assign_segments(datasets_dict["wrist_acc"], segments)
     wrist_bvp = assign_segments(datasets_dict["wrist_bvp"], segments)
     wrist_eda_temp = assign_segments(datasets_dict["wrist_eda_temp"], segments)
-    return (segments,)
+    return chest, segments, wrist_acc, wrist_bvp, wrist_eda_temp
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    # Respiration
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Clean the chest respiration signal
+    """)
+    return
+
+
+@app.cell
+def _(chest, pl):
+    resp_input = chest.select(
+        "subject_id", "segment_id", "time_s", pl.col("chest_resp").alias("resp")
+    )
+    resp_clean = None
+    return resp_input, resp_clean
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Detect inspiration and expiration onsets
+    """)
+    return
+
+
+@app.cell
+def _(resp_clean):
+    resp_for_onsets = resp_clean
+    inspiration_onsets = None
+    expiration_onsets = None
+    return expiration_onsets, inspiration_onsets, resp_for_onsets
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Pair onsets into valid breath cycles
+    """)
+    return
+
+
+@app.cell
+def _(expiration_onsets, inspiration_onsets):
+    onsets_for_pairing = (inspiration_onsets, expiration_onsets)
+    breath_cycles = None
+    return breath_cycles, onsets_for_pairing
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Compute interval, breathing rate, amplitude, and inspiration/expiration durations
+    """)
+    return
+
+
+@app.cell
+def _(breath_cycles):
+    cycles_for_metrics = breath_cycles
+    breaths = None
+    return breaths, cycles_for_metrics
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Save breaths
+    """)
+    return
+
+
+@app.cell
+def _(breaths, processed_path):
+    breaths_to_save = breaths
+    breaths_path = processed_path / "breaths.parquet"
+    return breaths_path, breaths_to_save
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Compute RVT from the cleaned respiration signal
+    """)
+    return
+
+
+@app.cell
+def _(resp_clean):
+    resp_for_rvt = resp_clean
+    rvt = None
+    return resp_for_rvt, rvt
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Put cleaned respiration and RVT on a 4 Hz grid
+    """)
+    return
+
+
+@app.cell
+def _(resp_clean, rvt):
+    resp_for_grid = resp_clean
+    rvt_for_grid = rvt
+    rsp = None
+    return resp_for_grid, rsp, rvt_for_grid
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Save and validate rsp
+    """)
+    return
+
+
+@app.cell
+def _(processed_path, rsp):
+    rsp_to_save = rsp
+    rsp_path = processed_path / "rsp.parquet"
+    rsp_validation = None
+    return rsp_path, rsp_to_save, rsp_validation
 
 
 @app.cell
@@ -240,6 +391,7 @@ def _(LABEL_COLORS: dict[int, str], LABEL_NAMES: dict[int, str], go, pl):
 @app.cell
 def _(SUBJECTS: list[str], plot_segments, segments):
     plot_segments(segments, SUBJECTS)
+    return
 
 
 if __name__ == "__main__":

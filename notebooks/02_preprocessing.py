@@ -269,7 +269,7 @@ def _():
     EDA_LOWPASS_HZ: float = 1.0  # EDA is slow; keeps what the 4 Hz grid can hold
     EMG_HIGHPASS_HZ: float = 20.0
     MIN_WINDOW_FILL: float = 0.5
-    SCR_MIN_AMPLITUDE: float = 0.01  # µS, usual lower bound for a valid SCR
+    SCR_MIN_AMPLITUDE: float = 0.03  # µS, smallest rise counted as an SCR
     return EDA_LOWPASS_HZ, EMG_HIGHPASS_HZ, MIN_WINDOW_FILL, SCR_MIN_AMPLITUDE
 
 

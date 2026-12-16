@@ -208,6 +208,59 @@ def _(assign_segments, datasets_dict, find_segments):
     return chest, segments
 
 
+@app.cell
+def _(segments):
+    SUBJECTS: list[str] = sorted(
+        segments["subject_id"].unique().to_list(), key=lambda s: int(s[1:])
+    )
+    return (SUBJECTS,)
+
+
+@app.cell
+def _(LABEL_COLORS: dict[int, str], LABEL_NAMES: dict[int, str], go, pl):
+    def plot_segments(
+        segments: pl.DataFrame, subjects: list[str]
+    ) -> go.Figure:
+        fig = go.Figure()
+        for label, name in LABEL_NAMES.items():
+            d = segments.filter(pl.col("label") == label)
+            fig.add_bar(
+                y=d["subject_id"],
+                x=d["t_end"] - d["t_start"],
+                base=d["t_start"],
+                orientation="h",
+                name=name,
+                marker_color=LABEL_COLORS[label],
+                customdata=d.select(
+                    "t_start",
+                    "t_end",
+                    ((pl.col("t_end") - pl.col("t_start")) / 60).alias(
+                        "minutes"
+                    ),
+                ),
+                hovertemplate="%{y} · "
+                + name
+                + "<br>start %{customdata[0]:.0f} s · end %{customdata[1]:.0f} s"
+                + "<br>%{customdata[2]:.1f} min<extra></extra>",
+            )
+        fig.update_layout(
+            title="Segments per subject",
+            barmode="overlay",
+            xaxis_title="time (s)",
+            yaxis=dict(categoryorder="array", categoryarray=subjects[::-1]),
+            template="plotly_white",
+            height=450,
+        )
+        return fig
+
+    return (plot_segments,)
+
+
+@app.cell
+def _(SUBJECTS: list[str], plot_segments, segments):
+    plot_segments(segments, SUBJECTS)
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -701,59 +754,6 @@ def _(mo, pl, rsp, rsp_path):
         f"**Verified rsp.parquet:** {_rsp_check['rows']:,} rows on the 4 Hz grid, "
         f"{_rsp_check['rvt_rows']:,} with RVT."
     )
-
-
-@app.cell
-def _(segments):
-    SUBJECTS: list[str] = sorted(
-        segments["subject_id"].unique().to_list(), key=lambda s: int(s[1:])
-    )
-    return (SUBJECTS,)
-
-
-@app.cell
-def _(LABEL_COLORS: dict[int, str], LABEL_NAMES: dict[int, str], go, pl):
-    def plot_segments(
-        segments: pl.DataFrame, subjects: list[str]
-    ) -> go.Figure:
-        fig = go.Figure()
-        for label, name in LABEL_NAMES.items():
-            d = segments.filter(pl.col("label") == label)
-            fig.add_bar(
-                y=d["subject_id"],
-                x=d["t_end"] - d["t_start"],
-                base=d["t_start"],
-                orientation="h",
-                name=name,
-                marker_color=LABEL_COLORS[label],
-                customdata=d.select(
-                    "t_start",
-                    "t_end",
-                    ((pl.col("t_end") - pl.col("t_start")) / 60).alias(
-                        "minutes"
-                    ),
-                ),
-                hovertemplate="%{y} · "
-                + name
-                + "<br>start %{customdata[0]:.0f} s · end %{customdata[1]:.0f} s"
-                + "<br>%{customdata[2]:.1f} min<extra></extra>",
-            )
-        fig.update_layout(
-            title="Segments per subject",
-            barmode="overlay",
-            xaxis_title="time (s)",
-            yaxis=dict(categoryorder="array", categoryarray=subjects[::-1]),
-            template="plotly_white",
-            height=450,
-        )
-        return fig
-
-    return (plot_segments,)
-
-
-@app.cell
-def _(SUBJECTS: list[str], plot_segments, segments):
-    plot_segments(segments, SUBJECTS)
 
 
 if __name__ == "__main__":

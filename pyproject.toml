@@ -22,3 +22,6 @@ enabled = true
 
 [tool.marimo.diagnostics]
 enabled = true
+
+[tool.marimo.runtime]
+output_max_bytes = 10_000_000
